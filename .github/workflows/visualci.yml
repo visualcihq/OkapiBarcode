@@ -1,0 +1,40 @@
+name: VisualCI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  symbols:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: 21.0.7
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+      - name: Draw the symbols
+        run: |
+          res=src/test/resources/uk/org/okapibarcode/backend
+          symbols="code16k codablockf code49 maxicode"
+          # With no expected PNG, SymbolTest draws the symbol and saves it in its place.
+          for s in $symbols; do rm -f "$res/$s"/*.png; done
+          ./gradlew test --tests 'uk.org.okapibarcode.backend.SymbolTest' || true
+          for s in $symbols; do
+            mkdir -p "visualci-out/$s"
+            cp "$res/$s"/*.png "visualci-out/$s/"
+          done
+          find visualci-out -name '*.png' | wc -l
+      - name: Send them to VisualCI
+        uses: DocSpring/visualci/clients/github-action@v0.2.35
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
